@@ -52,6 +52,14 @@ GENERIC_MAINTENANCE_KEYS = {"filter"}
 # stacked" beats "horizontal manual linkage" for a stacked filter description.
 VARIANT_TERMS = {"stack", "cell", "face", "cpre"}
 
+# Filter-family product names. The variant docs (e.g. "Horizontal Manual
+# Valves.pdf", "2C Verticel ...") don't contain the word "filter", so the
+# product names must be matched explicitly. Used both to route docs into the
+# filter cover-sheet section and to gate docs that only belong on filter jobs.
+FILTER_DOC_KEYWORDS = ['filter', 'horizontal', 'verticel', 'high flow',
+                       'linkage', 'vacsand', 'compak', 'regen', 'regenerator',
+                       'vacuum sand']
+
 # Equivalent word forms collapsed before matching, so e.g. "stack
 # configuration" matches a "stacked" key, "2-Cell"/"2C" matches a
 # "2 cell" key, and "manual valves" matches a "manual valve" key.
@@ -951,14 +959,20 @@ def _organize_with_cover_sheets(cover_page, cover_info, templates, maintenance_d
             seen.add(m)
     all_maintenance = deduped_maintenance
 
+    # A "filter found" means the job pulled any filter-family doc — the same
+    # signals that route docs into the filter section below.
+    has_filter_docs = any(
+        _basename_matches_keywords(p, FILTER_DOC_KEYWORDS)
+        for p in all_templates + all_maintenance
+    )
+
     # Keywords that decide which section a document belongs under
     section_keywords = {
         2: ['perimeter', 'overflow', 'recirculation', 'gutter'],
         # Filter-family product names — the variant docs (e.g. "Horizontal
         # Manual Valves.pdf", "2C Verticel ...") don't contain the word
         # "filter", so the product names must be matched explicitly.
-        3: ['filter', 'horizontal', 'verticel', 'high flow', 'linkage',
-            'vacsand', 'compak', 'regen', 'regenerator', 'vacuum sand'],
+        3: FILTER_DOC_KEYWORDS,
     }
 
     assigned_templates = set()
@@ -1080,6 +1094,9 @@ def _organize_with_cover_sheets(cover_page, cover_info, templates, maintenance_d
         if num == 5 and always_include_dir and os.path.isdir(always_include_dir):
             for ai in sorted(os.listdir(always_include_dir)):
                 if ai.lower().endswith('.pdf') and 'sales bulletin' not in ai.lower():
+                    if 'additional info' in ai.lower() and not has_filter_docs:
+                        logger.info(f"Skipping filter-only always-include doc (no filter found): {ai}")
+                        continue
                     ai_path = os.path.join(always_include_dir, ai)
                     organized_files.append(ai_path)
                     logger.info(f"Inserted always-include doc before warranty section: {ai}")
@@ -1250,19 +1267,18 @@ def find_warranty_documents(keywords):
         has_gutter = any("gutter" in k for k in norm_kws)
         if has_gutter:
             has_hdpe_gutter = any("hdpe" in k and "gutter" in k for k in norm_kws)
-            has_hdpe_grating = any("hdpe" in k and ("grat" in k or "grating" in k) for k in norm_kws)
             if has_hdpe_gutter:
                 detected_categories.add("gutter_hdpe")
-            elif has_hdpe_grating:
-                detected_categories.add("gutter_hdpe_grating_only")
             else:
                 detected_categories.add("gutter_std")
 
         # --- Grating (standalone — doesn't have to be a gutter) ---
+        # Grating on a gutter order is covered by the gutter warranty, so the
+        # grating-only warranty only applies when no gutter is present.
         # "grating" substring catches concatenations like "retrofitgrating";
         # "grate"/"grates" are checked word-level so "integrate"/"migration"
         # don't false-trigger.
-        if any("grating" in k or {"grate", "grates"} & _match_word_set(k)
+        if not has_gutter and any("grating" in k or {"grate", "grates"} & _match_word_set(k)
                for k in norm_kws):
             detected_categories.add("gutter_hdpe_grating_only")
 
@@ -1360,7 +1376,11 @@ def find_warranty_documents(keywords):
         matched_paths = []
         for fname in warranty_files:
             base_no_ext = os.path.splitext(fname)[0]
-            norm_name = normalize_text(base_no_ext)
+            # Underscores count as word separators — files uploaded via the
+            # file-manager API are renamed by secure_filename (spaces become
+            # underscores), and without this the space-separated category
+            # patterns below can never match them.
+            norm_name = normalize_text(base_no_ext.replace('_', ' '))
             if not norm_name:
                 continue
 
@@ -1395,7 +1415,7 @@ def find_warranty_documents(keywords):
         # revision-dated renames don't break them.
         def _find_signoff(evac):
             for f in warranty_files:
-                n = normalize_text(os.path.splitext(f)[0])
+                n = normalize_text(os.path.splitext(f)[0].replace('_', ' '))
                 if 'signoff' in n and ('evac' in n) == evac:
                     return os.path.join(warranty_dir, f)
             return None
@@ -2714,11 +2734,22 @@ def organize_files_by_section(cover_page, templates, maintenance_docs, job_files
         organized_files.extend(remaining_maintenance)
         logger.info(f"Added {len(remaining_maintenance)} remaining maintenance docs after templates")
 
+    # A "filter found" means the job pulled any filter-family doc.
+    filter_scan = list(templates or []) + list(maintenance_docs or [])
+    for _lst in (pool_templates or {}).values():
+        filter_scan.extend(_lst)
+    for _lst in (pool_maintenance or {}).values():
+        filter_scan.extend(_lst)
+    has_filter_docs = any(_basename_matches_keywords(p, FILTER_DOC_KEYWORDS) for p in filter_scan)
+
     # Always include docs from always_include folder before Project Documentation.
     # Sales Bulletin is excluded here — it leads the warranty section below.
     if always_include_dir and os.path.isdir(always_include_dir):
         for ai in sorted(os.listdir(always_include_dir)):
             if ai.lower().endswith('.pdf') and 'sales bulletin' not in ai.lower():
+                if 'additional info' in ai.lower() and not has_filter_docs:
+                    logger.info(f"Skipping filter-only always-include doc (no filter found): {ai}")
+                    continue
                 ai_path = os.path.join(always_include_dir, ai)
                 organized_files.append(ai_path)
                 logger.info(f"Inserted always-include doc before project docs: {ai}")
