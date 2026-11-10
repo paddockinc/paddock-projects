@@ -450,6 +450,16 @@ def index():
                 has_filter = has_filter
         logger.info(f"Project contains filter: {has_filter}")
 
+        # Determine if the project contains stainless steel items — the
+        # Stainless Steel Maintenance sheet only belongs on those jobs.
+        stainless_tokens = {'ss', 'sst', '304', '304l', '316', '316l'}
+        has_stainless = any(
+            'stainless' in k.lower()
+            or stainless_tokens & set(re.findall(r'[a-z0-9]+', k.lower()))
+            for k in item_keywords
+        )
+        logger.info(f"Project contains stainless steel items: {has_stainless}")
+
         # 2) If project contains a filter, append Valve Series 30/31 PDF to Maintenance
         valve_doc_path = os.path.join(MAINTENANCE_DOCS, "Valve Series 30 Wafer and Series 31-416 standard.pdf")
         if has_filter:
@@ -543,6 +553,7 @@ def index():
             'pool_gutter_care': pool_gutter_care,
             'cover_sheets': cover_sheets,
             'always_include': ALWAYS_INCLUDE,
+            'has_stainless': has_stainless,
         }
         
         # Log detailed information about templates

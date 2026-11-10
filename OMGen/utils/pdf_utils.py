@@ -196,8 +196,19 @@ def _extract_keywords_from_lines(lines):
 
         # Descriptions wrap across text lines, so variant words ("stack
         # configuration", "manual linkage") can trail the item line. Also
-        # evaluate this line joined with the next two lines.
-        window = ' '.join(l.strip() for l in lines[idx:idx + 3]).lower()
+        # evaluate this line joined with the next two lines — for horizontal
+        # filters, extended while the text ends mid-list (trailing
+        # comma/conjunction) so long option lists like "...PVC Face Piping
+        # including Tees, Valves and Linkage." stay attached to the item.
+        window_lines = [l.strip() for l in lines[idx:idx + 3]]
+        window = ' '.join(window_lines).lower()
+        if 'horizontal' in _match_word_set(window):
+            wi = idx + 3
+            while (wi < len(lines) and len(window_lines) < 6
+                   and re.search(r'(,|&|\band\b|\bor\b|\bwith\b|\bincludes?\b)\s*$', window)):
+                window_lines.append(lines[wi].strip())
+                window = ' '.join(window_lines).lower()
+                wi += 1
         if window != line_lower:
             for category, variations in EQUIPMENT_TERMS.items():
                 if any(term in window for term in variations):
@@ -845,7 +856,7 @@ def _organize_with_cover_sheets(cover_page, cover_info, templates, maintenance_d
                                 equipment_list=None, pools_data=None,
                                 pool_templates=None, pool_maintenance=None,
                                 pool_gutter_care=None, always_include_dir=None,
-                                cutsheet_pool_map=None):
+                                cutsheet_pool_map=None, has_stainless=False):
     """
     Build the manual using the cover_sheets folder structure:
       cover_page -> attention page -> unnumbered covers -> numbered section covers
@@ -1097,6 +1108,9 @@ def _organize_with_cover_sheets(cover_page, cover_info, templates, maintenance_d
                     if 'additional info' in ai.lower() and not has_filter_docs:
                         logger.info(f"Skipping filter-only always-include doc (no filter found): {ai}")
                         continue
+                    if 'stainless steel' in ai.lower() and not has_stainless:
+                        logger.info(f"Skipping stainless-only always-include doc (no stainless found): {ai}")
+                        continue
                     ai_path = os.path.join(always_include_dir, ai)
                     organized_files.append(ai_path)
                     logger.info(f"Inserted always-include doc before warranty section: {ai}")
@@ -1240,9 +1254,13 @@ def find_warranty_documents(keywords):
         detected_categories = set()
 
         # --- Filters ---
-        # Require BOTH "horizontal"/"horiz" AND "filter" together to avoid false positives
-        if any("horizontal" in k and "filter" in k for k in norm_kws) or \
-           any("horiz" in k and "filter" in k for k in norm_kws):
+        # Require BOTH "horizontal"/"horiz" AND "filter" together to avoid
+        # false positives. Fiberglass horizontals are excluded — they carry
+        # their own "Fiberglass Sand Filter" warranty; SS Horiz is stainless-only.
+        fbg_terms = ('fiberglass', 'fiber glass', 'fbg')
+        if any(("horizontal" in k or "horiz" in k) and "filter" in k
+               and not any(t in k for t in fbg_terms)
+               for k in norm_kws):
             detected_categories.add("horiz sand filter")
         if any("high flow" in k and "filter" in k for k in norm_kws) or \
            any("high flow sand" in k for k in norm_kws):
@@ -1592,6 +1610,34 @@ def match_templates(keywords, template_dir, flow_data=None, filters_data=None, t
             if 'grating' in norm_name and 'gutter' not in norm_name:
                 matched_maintenance.discard(p)
                 logger.info(f"Removed standalone grating doc (covered by gutter manual): {os.path.basename(p)}")
+
+    # Standalone horizontal filters default to the Manual Valves manual —
+    # "linkage" in a description means ganged filters and pulls the Manual
+    # Linkage manual via the variant keys above. When a horizontal filter is
+    # found but no horizontal variant doc matched, fall back to Manual Valves.
+    try:
+        horiz_docs = [p for p in matched_maintenance
+                      if 'horizontal' in normalize_text(os.path.basename(p))]
+        if not horiz_docs:
+            horiz_exclusions = ('verticel', 'vacsand', 'compak', 'regen',
+                                'regenerator', 'high flow', 'vacuum sand')
+            has_horiz_filter = any(
+                {'horizontal', 'filter'} <= _match_word_set(k)
+                and 'linkage' not in _match_word_set(k)
+                and not any(t in normalize_text(k) for t in horiz_exclusions)
+                for k in (keywords or [])
+            )
+            if has_horiz_filter:
+                project_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+                hv_path = os.path.join(project_dir, "maintenance_docs",
+                                       "Horizontal Manual Valves.pdf")
+                if os.path.exists(hv_path):
+                    matched_maintenance.add(hv_path)
+                    logger.info("Added default horizontal filter doc (no linkage): Horizontal Manual Valves.pdf")
+                else:
+                    logger.warning(f"Default horizontal doc missing: {hv_path}")
+    except Exception as e:
+        logger.error(f"Error applying horizontal manual-valves fallback: {e}")
 
     # "Filter(s) O&M Manual" — the general filter O&M doc, added for standard
     # filter jobs only. Vacsand/Compak and Regen/Regenerator filters have their
@@ -2585,7 +2631,7 @@ def organize_files_by_section(cover_page, templates, maintenance_docs, job_files
                               pool_templates=None, pool_maintenance=None,
                               pool_gutter_care=None, equipment_list=None,
                               cover_sheets=None, always_include_dir=None,
-                              cutsheet_pools=None):
+                              cutsheet_pools=None, has_stainless=False):
     """
     Organize files into sections with headers.
 
@@ -2622,7 +2668,8 @@ def organize_files_by_section(cover_page, templates, maintenance_docs, job_files
             pool_maintenance=pool_maintenance,
             pool_gutter_care=pool_gutter_care,
             always_include_dir=always_include_dir,
-            cutsheet_pool_map=cutsheet_pools
+            cutsheet_pool_map=cutsheet_pools,
+            has_stainless=has_stainless
         )
 
     # Sales Bulletin is a warranty disclaimer — it leads the warranty section
@@ -2750,6 +2797,9 @@ def organize_files_by_section(cover_page, templates, maintenance_docs, job_files
                 if 'additional info' in ai.lower() and not has_filter_docs:
                     logger.info(f"Skipping filter-only always-include doc (no filter found): {ai}")
                     continue
+                if 'stainless steel' in ai.lower() and not has_stainless:
+                    logger.info(f"Skipping stainless-only always-include doc (no stainless found): {ai}")
+                    continue
                 ai_path = os.path.join(always_include_dir, ai)
                 organized_files.append(ai_path)
                 logger.info(f"Inserted always-include doc before project docs: {ai}")
@@ -2815,7 +2865,8 @@ def merge_pdfs(input_paths, output_path, organized=False, sections=None):
             sections.get('equipment_list'),
             sections.get('cover_sheets'),
             sections.get('always_include'),
-            sections.get('cutsheet_pools')
+            sections.get('cutsheet_pools'),
+            sections.get('has_stainless')
         )
         logger.info(f"Organized files into sections with headers, total files: {len(input_paths)}")
     
