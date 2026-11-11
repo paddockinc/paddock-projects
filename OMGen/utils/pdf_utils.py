@@ -1361,7 +1361,8 @@ def find_warranty_documents(keywords):
         category_patterns = {
             "horiz sand filter":       ["horiz sand filter"],
             "high flow sand filter":   ["high flow sand filter"],
-            "fiberglass sand filter":  ["fiberglass sand filter"],
+            "fiberglass sand filter":  ["fiberglass sand filter", "fiberglass horizontal",
+                                        "horizontal fiberglass", "fbg"],
             "vacuum sand filter":      ["vacuum sand filter"],
             "compak":                  ["compak"],
             "verticel sand filter":    ["verticel sand filter"],
