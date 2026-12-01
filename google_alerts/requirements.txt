@@ -1,0 +1,4 @@
+openai>=1.30.0
+requests>=2.31.0
+msal>=1.28.0
+trafilatura>=2.4.0

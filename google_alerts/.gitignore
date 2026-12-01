@@ -1,0 +1,8 @@
+# Secrets and credentials — never commit these
+config.json
+token_cache.json
+
+# Python artifacts
+__pycache__/
+*.py[cod]
+.venv/

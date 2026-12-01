@@ -1,0 +1,95 @@
+{
+  "microsoft": {
+    "client_id": "YOUR_CLIENT_ID",
+    "tenant_id": "YOUR_TENANT_ID",
+    "user_email": "YOUR_USER_EMAIL",
+    "folder_name": "Inbox",
+    "processed_folder_name": "Processed"
+  },
+  "openai": {
+    "api_key": "YOUR_API_KEY",
+    "model": "gpt-4o"
+  },
+  "monday": {
+    "api_token": "YOUR_API_TOKEN",
+    "board_id": "YOUR_BOARD_ID",
+    "columns": {
+      "location": "MONDAY_COLUMN_ID",
+      "region": "MONDAY_COLUMN_ID",
+      "source_url": "MONDAY_COLUMN_ID",
+      "email_date": "MONDAY_COLUMN_ID",
+      "sales_manager": "MONDAY_COLUMN_ID"
+    },
+    "salesperson_by_region": {
+      "Northeast": "MONDAY_USER_ID_NORTHEAST",
+      "Southeast": "MONDAY_USER_ID_SOUTHEAST",
+      "Midwest": "MONDAY_USER_ID_MIDWEST",
+      "West": "MONDAY_USER_ID_WEST",
+      "Southwest": "MONDAY_USER_ID_SOUTHWEST",
+      "Unknown": "MONDAY_USER_ID_UNKNOWN"
+    }
+  },
+  "region_mapping": {
+    "Northeast": [
+      "NY",
+      "NJ",
+      "MA",
+      "CT",
+      "PA",
+      "ME",
+      "NH",
+      "VT",
+      "RI",
+      "DE",
+      "MD",
+      "DC",
+      "OH"
+    ],
+    "Southeast": [
+      "FL",
+      "GA",
+      "NC",
+      "SC",
+      "TN",
+      "AL",
+      "MS",
+      "VA",
+      "WV",
+      "KY",
+      "AR",
+      "LA"
+    ],
+    "Midwest": [
+      "IL",
+      "IN",
+      "MI",
+      "WI",
+      "MN",
+      "IA",
+      "MO",
+      "ND",
+      "SD",
+      "NE",
+      "KS"
+    ],
+    "West": [
+      "CA",
+      "OR",
+      "WA",
+      "NV",
+      "ID",
+      "UT",
+      "CO",
+      "WY",
+      "MT",
+      "AK",
+      "HI"
+    ],
+    "Southwest": [
+      "TX",
+      "OK",
+      "NM",
+      "AZ"
+    ]
+  }
+}
