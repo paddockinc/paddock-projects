@@ -1429,6 +1429,18 @@ def find_warranty_documents(keywords):
         # 5) Deduplicate and sort equipment-specific warranty docs
         result = sorted(set(matched_paths), key=lambda p: os.path.basename(p).lower())
 
+        # The Main Drain Installation warranty is a fillable registration-style
+        # form — it belongs at the end with the signoff forms rather than
+        # alphabetized with the equipment warranties.
+        md_forms = sorted(
+            (p for p in result
+             if 'main drain installation' in
+                normalize_text(os.path.splitext(os.path.basename(p))[0].replace('_', ' '))),
+            key=lambda p: os.path.basename(p).lower())
+        if md_forms:
+            result = [p for p in result if p not in md_forms] + md_forms
+            logger.info(f"Moved main drain installation form(s) to end with signoffs: {[os.path.basename(p) for p in md_forms]}")
+
         # 6) If an evacuator is present, include the EVAC signoff form just before
         # the standard signoff. Signoff files are found by name pattern so
         # revision-dated renames don't break them.

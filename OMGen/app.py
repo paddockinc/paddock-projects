@@ -417,11 +417,14 @@ def index():
         warranty_docs = find_warranty_documents(item_keywords)
         logger.info(f"Matched warranty docs: {[os.path.basename(d) for d in warranty_docs]}")
 
-        # Fill Job Name / Job Number on the warranty signoff form(s)
+        # Fill Job Name / Job Number on the warranty signoff form(s) — the Main
+        # Drain Installation warranty is the same fillable form.
         warranty_docs = [
             fill_warranty_signoff(d, job_name=job_name, job_number=so_number,
                                   output_dir=req_output_dir)
-            if 'signoff' in os.path.basename(d).lower() else d
+            if ('signoff' in os.path.basename(d).lower()
+                or 'main drain installation' in os.path.basename(d).lower())
+            else d
             for d in warranty_docs
         ]
 
