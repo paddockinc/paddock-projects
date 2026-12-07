@@ -50,7 +50,7 @@ GENERIC_MAINTENANCE_KEYS = {"filter"}
 # Words that identify a specific product variant in a maintenance mapping key.
 # Keys containing these outrank generic configuration keys — e.g. "horizontal
 # stacked" beats "horizontal manual linkage" for a stacked filter description.
-VARIANT_TERMS = {"stack", "cell", "face", "cpre"}
+VARIANT_TERMS = {"stack", "cell", "face", "cpre", "linkage"}
 
 # Filter-family product names. The variant docs (e.g. "Horizontal Manual
 # Valves.pdf", "2C Verticel ...") don't contain the word "filter", so the
@@ -74,6 +74,7 @@ WORD_EQUIVALENTS = {
     "four": "4",
     "valves": "valve",
     "linkages": "linkage",
+    "highflow": "high flow",
     "vertical": "verticel",
     "regenerator": "regen",
     "regenerative": "regen",
@@ -1262,7 +1263,8 @@ def find_warranty_documents(keywords):
                and not any(t in k for t in fbg_terms)
                for k in norm_kws):
             detected_categories.add("horiz sand filter")
-        if any("high flow" in k and "filter" in k for k in norm_kws) or \
+        if any(("high flow" in k or "highflow" in k) and "filter" in k
+               for k in norm_kws) or \
            any("high flow sand" in k for k in norm_kws):
             detected_categories.add("high flow sand filter")
         if any("fiberglass" in k and "filter" in k for k in norm_kws) or \
@@ -1651,6 +1653,34 @@ def match_templates(keywords, template_dir, flow_data=None, filters_data=None, t
                     logger.warning(f"Default horizontal doc missing: {hv_path}")
     except Exception as e:
         logger.error(f"Error applying horizontal manual-valves fallback: {e}")
+
+    # Standalone High Flow filters default to the 4 Manual Valve manual —
+    # "linkage" in a description pulls the Linkage Valves manual via the
+    # variant keys above. When a High Flow filter is found but no High Flow
+    # variant doc matched, fall back to the 4 Manual Valve manual.
+    try:
+        hf_docs = [p for p in matched_maintenance
+                   if 'high flow' in normalize_text(os.path.basename(p))]
+        if not hf_docs:
+            hf_exclusions = ('horizontal', 'horiz', 'verticel', 'vacsand',
+                             'compak', 'regen', 'regenerator', 'vacuum sand')
+            has_high_flow_filter = any(
+                {'high', 'flow', 'filter'} <= _match_word_set(k)
+                and 'linkage' not in _match_word_set(k)
+                and not any(t in normalize_text(k) for t in hf_exclusions)
+                for k in (keywords or [])
+            )
+            if has_high_flow_filter:
+                project_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+                hf_path = os.path.join(project_dir, "maintenance_docs",
+                                       "High Flow With 4 Manual Valve 2026.pdf")
+                if os.path.exists(hf_path):
+                    matched_maintenance.add(hf_path)
+                    logger.info("Added default high flow filter doc (no linkage): High Flow With 4 Manual Valve 2026.pdf")
+                else:
+                    logger.warning(f"Default high flow doc missing: {hf_path}")
+    except Exception as e:
+        logger.error(f"Error applying high flow manual-valves fallback: {e}")
 
     # "Filter(s) O&M Manual" — the general filter O&M doc, added for standard
     # filter jobs only. Vacsand/Compak and Regen/Regenerator filters have their
