@@ -694,7 +694,10 @@ def get_associated_documents(equipment_type, template_dir):
         # "manual valves" for a 2-cell description).
         def _key_rank(k):
             words = _match_word_set(k)
-            return (bool(words & VARIANT_TERMS), len(words))
+            # "linkage" breaks word-count ties: a linkage config pulls the
+            # linkage doc rather than the same family's manual-valves doc.
+            return (bool(words & VARIANT_TERMS), len(words),
+                    'linkage' in words)
         max_rank = max(_key_rank(k) for k in specific_keys)
         selected_keys = [k for k in specific_keys if _key_rank(k) == max_rank]
         logger.info(f"Specific maintenance mapping keys for '{equipment_type}': {selected_keys}")
@@ -1683,6 +1686,36 @@ def match_templates(keywords, template_dir, flow_data=None, filters_data=None, t
                     logger.warning(f"Default high flow doc missing: {hf_path}")
     except Exception as e:
         logger.error(f"Error applying high flow manual-valves fallback: {e}")
+
+    # Standalone Verticel filters default to the 2C Manual Valves manual —
+    # linkage/manual-valve configs are pulled by the variant keys above.
+    # Done as a job-level fallback (not a mapping key) so that a part-number
+    # keyword without config words can't double-pull Manual Valves alongside
+    # a Linkage doc matched from the item's description lines.
+    try:
+        vert_docs = [p for p in matched_maintenance
+                     if 'verticel' in normalize_text(os.path.basename(p))]
+        if not vert_docs:
+            vert_exclusions = ('horizontal', 'horiz', 'high flow', 'highflow',
+                               'vacsand', 'compak', 'regen', 'regenerator',
+                               'vacuum sand')
+            has_verticel_filter = any(
+                {'verticel', 'filter'} <= _match_word_set(k)
+                and 'linkage' not in _match_word_set(k)
+                and not any(t in normalize_text(k) for t in vert_exclusions)
+                for k in (keywords or [])
+            )
+            if has_verticel_filter:
+                project_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+                vt_path = os.path.join(project_dir, "maintenance_docs",
+                                       "2C Verticel Manual Valves.pdf")
+                if os.path.exists(vt_path):
+                    matched_maintenance.add(vt_path)
+                    logger.info("Added default verticel filter doc (no linkage): 2C Verticel Manual Valves.pdf")
+                else:
+                    logger.warning(f"Default verticel doc missing: {vt_path}")
+    except Exception as e:
+        logger.error(f"Error applying verticel manual-valves fallback: {e}")
 
     # "Filter(s) O&M Manual" — the general filter O&M doc, added for standard
     # filter jobs only. Vacsand/Compak and Regen/Regenerator filters have their
