@@ -1303,7 +1303,9 @@ def find_warranty_documents(keywords):
             detected_categories.add("gutter_hdpe_grating_only")
 
         # --- Main drain: require the full phrase, not just "MD" abbreviation ---
-        if any("main drain" in k or "main drain" in k.replace("_", " ") for k in norm_kws):
+        # "maindrain" covers the concatenated spelling used on some SOs.
+        if any("main drain" in k or "maindrain" in k
+               for k in norm_kws):
             detected_categories.add("main_drain")
 
         # --- Starting platform ---
